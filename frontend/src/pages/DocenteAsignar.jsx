@@ -19,9 +19,8 @@ export default function DocenteAsignar() {
   const [ok, setOk] = useState('')
 
   const { cursos, cursoId } = useCursos()
-  // Si hay un curso elegido, se sugiere su grado hasta que el docente elija otro.
+  // Si hay un curso elegido, su grado manda; si no, el docente elige el grado.
   const gradoCurso = cursos.find((c) => String(c.id) === cursoId)?.grado ?? null
-  const grado = gradoElegido === undefined ? gradoCurso : gradoElegido
 
   useEffect(() => {
     api
@@ -35,15 +34,23 @@ export default function DocenteAsignar() {
       .then((s) => {
         setAlumnos(s.alumnos)
         setSel([])
+        setTextoId('') // el grado puede cambiar con el curso, y el texto elegido ya no corresponder
       })
       .catch((e) => setError(e.message))
   }, [cursoId])
 
   if (!textos || !alumnos) return error ? <Mensaje>{error}</Mensaje> : <Cargando />
 
-  const visibles = textosDeGrado(textos, grado).filter(
-    (t) => !categoria || t.categoria === categoria,
-  )
+  // Un texto solo se puede asignar a alumnos de su grado: el grado sale del curso o se elige acá,
+  // y tanto los textos como los alumnos que se muestran son siempre de ese grado.
+  const gradosDeAlumnos = [...new Set(alumnos.map((a) => Number(a.grado)))]
+  const grado =
+    gradoCurso ??
+    (gradoElegido === undefined ? (gradosDeAlumnos.length === 1 ? gradosDeAlumnos[0] : null) : gradoElegido)
+  const alumnosDelGrado = grado ? alumnos.filter((a) => Number(a.grado) === grado) : []
+  const visibles = grado
+    ? textosDeGrado(textos, grado).filter((t) => !categoria || t.categoria === categoria)
+    : []
   const texto = textos.find((t) => String(t.id) === textoId)
   const sinPreguntas = texto && texto.cantidad_preguntas === 0
   const cuestionario = conCuestionario && !sinPreguntas
@@ -69,13 +76,28 @@ export default function DocenteAsignar() {
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Asignar lectura</h1>
       <Tarjeta className="space-y-4">
-        <FiltroGrado
-          valor={grado}
-          onCambiar={(g) => {
-            setGradoElegido(g)
-            setTextoId('')
-          }}
-        />
+        {gradoCurso ? (
+          <p className="text-sm text-slate-600">
+            Se muestran los textos de {gradoCurso}.º grado, el grado de este curso.
+          </p>
+        ) : (
+          <>
+            <FiltroGrado
+              valor={grado}
+              sinTodos
+              onCambiar={(g) => {
+                setGradoElegido(g)
+                setTextoId('')
+                setSel([])
+              }}
+            />
+            {!grado && (
+              <p className="text-sm text-slate-600">
+                Elegí el grado para ver los textos y los alumnos a los que podés asignarlos.
+              </p>
+            )}
+          </>
+        )}
         <label className="block text-sm font-medium">
           Categoría
           <select
@@ -98,6 +120,7 @@ export default function DocenteAsignar() {
           Texto
           <select
             value={textoId}
+            disabled={!grado}
             onChange={(e) => setTextoId(e.target.value)}
             className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base"
           >
@@ -151,8 +174,11 @@ export default function DocenteAsignar() {
           {alumnos.length === 0 && (
             <p className="text-sm text-slate-500">Todavía no tenés alumnos.</p>
           )}
+          {alumnos.length > 0 && grado && alumnosDelGrado.length === 0 && (
+            <p className="text-sm text-slate-500">No tenés alumnos de {grado}.º grado.</p>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
-            {alumnos.map((a) => (
+            {alumnosDelGrado.map((a) => (
               <label
                 key={a.id}
                 className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5"
@@ -167,13 +193,15 @@ export default function DocenteAsignar() {
               </label>
             ))}
           </div>
-          {alumnos.length > 0 && (
+          {alumnosDelGrado.length > 0 && (
             <button
               type="button"
               className="mt-2 text-sm font-semibold text-brand hover:underline"
-              onClick={() => setSel(sel.length === alumnos.length ? [] : alumnos.map((a) => a.id))}
+              onClick={() =>
+                setSel(sel.length === alumnosDelGrado.length ? [] : alumnosDelGrado.map((a) => a.id))
+              }
             >
-              {sel.length === alumnos.length ? 'Quitar todos' : 'Elegir todos'}
+              {sel.length === alumnosDelGrado.length ? 'Quitar todos' : 'Elegir todos'}
             </button>
           )}
         </fieldset>

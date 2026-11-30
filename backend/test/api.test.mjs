@@ -1366,8 +1366,9 @@ test('alertas por API: se generan, se marcan como vistas, se configuran y respet
     )
 
   // Textos de Lectur con preguntas, para asignar
+  // (solo los del grado del curso: un texto de otro grado no se puede asignar a estos alumnos)
   const lectur = (await api('GET', '/api/textos', { token: docente })).data.textos.filter(
-    (t) => !t.propio && t.cantidad_preguntas > 0,
+    (t) => !t.propio && t.cantidad_preguntas > 0 && (t.grado === null || t.grado === curso.grado),
   )
   const preguntasDe = async (textoId) =>
     (await pool.query('SELECT id, correcta, opciones, formato FROM preguntas WHERE texto_id = $1', [textoId]))
@@ -2173,7 +2174,8 @@ test('contenido: calidad de los textos y preguntas precargados', async () => {
 
 test('contenido: los textos de 1.º grado son cortos y sus preguntas coinciden con el texto', async () => {
   const { textos } = await import('../src/seed-data.js')
-  const primero = textos.filter((t) => t.grado === 1)
+  // Los textos originales de 1.º (sin autor) son oraciones sueltas; los de cuentos adaptados se prueban aparte.
+  const primero = textos.filter((t) => t.grado === 1 && !t.autor)
   assert.equal(primero.length, 10)
   const correctas = new Set()
   for (const t of primero) {
@@ -2220,6 +2222,20 @@ test('contenido: los textos de 1.º grado son cortos y sus preguntas coinciden c
     )
 })
 
+test('contenido: los cuentos de 1.º con autor son breves y tienen su pregunta de ordenar', async () => {
+  const { textos } = await import('../src/seed-data.js')
+  const cuentos = textos.filter((t) => t.grado === 1 && t.autor)
+  assert.equal(cuentos.length, 10)
+  for (const t of cuentos) {
+    assert.ok(t.cuerpo.length <= 450, `${t.titulo}: muy largo para 1.º`)
+    assert.ok(t.preguntas.length >= 4 && t.preguntas.length <= 5, `${t.titulo}: preguntas`)
+    assert.ok(
+      t.preguntas.some((p) => p.formato === 'orden'),
+      `${t.titulo}: sin ordenar`,
+    )
+  }
+})
+
 test('contenido: el seed es idempotente y agrega las preguntas que falten a un texto ya cargado', async () => {
   const { textos } = await import('../src/seed-data.js')
   const manchas = textos.find((t) => t.titulo === 'El gato Manchas')
@@ -2263,7 +2279,7 @@ test('contenido: un alumno de 1.º practica un texto con pregunta de ordenar y l
     })
   ).data.token
   const lista = (await api('GET', '/api/alumno/practica/textos', { token: alumno })).data.textos
-  assert.equal(lista.length, 10)
+  assert.equal(lista.length, textos.filter((t) => t.grado === 1).length)
   assert.ok(lista.every((t) => t.grado === 1))
   const texto = textos.find((t) => t.titulo === 'La abuela Rosa')
   const id = lista.find((t) => t.titulo === 'La abuela Rosa').id
@@ -2504,4 +2520,60 @@ test('textos: "El loro pelado" tiene autor, sus párrafos y se ve con el autor',
     (await api('GET', `/api/textos/${copia.data.id}`, { token: docente })).data.texto.autor,
     'Horacio Quiroga (adaptación)',
   )
+})
+
+test('asignar: un texto de un grado no se puede asignar a alumnos de otro grado', async () => {
+  const docente = await login('docente@lectur.test')
+  const cursoDe = async (nombre, grado) =>
+    (await api('POST', '/api/cursos', { token: docente, body: { nombre, grado } })).data.curso
+  const alumnoEn = async (nombre, email, curso) =>
+    (
+      await api('POST', '/api/docente/alumnos', {
+        token: docente,
+        body: { nombre, email, password: 'clavecorta1', cursoId: curso.id },
+      })
+    ).data.alumno.id
+  const primero = await cursoDe('Grado texto 1', 1)
+  const tercero = await cursoDe('Grado texto 3', 3)
+  const chicoDe1 = await alumnoEn('Chico Primero', 'chico1@lectur.test', primero)
+  const chicoDe3 = await alumnoEn('Chico Tercero', 'chico3@lectur.test', tercero)
+  const textoDe = async (grado) =>
+    (
+      await api('POST', '/api/textos', {
+        token: docente,
+        body: textoBase({ titulo: `Texto de grado ${grado ?? 'todos'}`, grado }),
+      })
+    ).data.id
+  const asignar = (textoId, body) =>
+    api('POST', '/api/docente/asignaciones', {
+      token: docente,
+      body: { textoId, conCuestionario: false, ...body },
+    })
+
+  const t1 = await textoDe(1)
+  const todos = await textoDe(null)
+
+  // Un texto de 1.º no va a un alumno de 3.º, ni solo ni junto con uno de 1.º, ni por curso
+  const solo = await asignar(t1, { alumnoIds: [chicoDe3] })
+  assert.equal(solo.status, 400)
+  assert.match(solo.data.error ?? solo.data.message ?? '', /1\.º grado/)
+  assert.equal((await asignar(t1, { alumnoIds: [chicoDe1, chicoDe3] })).status, 400)
+  assert.equal((await asignar(t1, { cursoId: tercero.id })).status, 400)
+  // No quedó ninguna asignación a medias
+  const previas = await pool.query('SELECT 1 FROM asignaciones WHERE texto_id = $1', [t1])
+  assert.equal(previas.rowCount, 0)
+
+  // Al alumno de su grado sí, y por curso también
+  assert.equal((await asignar(t1, { alumnoIds: [chicoDe1] })).status, 201)
+  assert.equal((await asignar(t1, { cursoId: primero.id })).status, 201)
+  // Un texto sin grado sirve para todos
+  assert.equal((await asignar(todos, { alumnoIds: [chicoDe1, chicoDe3] })).status, 201)
+
+  // Reasignar una actividad pendiente: tampoco a un alumno de otro grado
+  const act = (await pool.query('SELECT id FROM asignaciones WHERE texto_id = $1 LIMIT 1', [t1])).rows[0]
+  const mover = await api('PATCH', `/api/docente/asignaciones/${act.id}`, {
+    token: docente,
+    body: { alumnoId: chicoDe3 },
+  })
+  assert.equal(mover.status, 400)
 })

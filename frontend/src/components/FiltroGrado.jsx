@@ -1,7 +1,7 @@
 import { GRADOS } from '../lib/grados.js'
 
 // Filtro por grado: "Todos" o 1.º / 2.º / 3.º. `valor` es null o el número de grado.
-export default function FiltroGrado({ valor, onCambiar }) {
+export default function FiltroGrado({ valor, onCambiar, sinTodos = false }) {
   const chip = (g, etiqueta) => (
     <button
       key={etiqueta}
@@ -20,7 +20,7 @@ export default function FiltroGrado({ valor, onCambiar }) {
       aria-label="Filtrar por grado"
     >
       <span className="text-sm font-medium text-slate-600">Grado</span>
-      {chip(null, 'Todos')}
+      {!sinTodos && chip(null, 'Todos')}
       {GRADOS.map((g) => chip(g, `${g}.º`))}
     </div>
   )

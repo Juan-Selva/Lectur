@@ -316,7 +316,8 @@ export function docenteAlumnosRouter({ pool }) {
   r.patch('/asignaciones/:id', async (req, res) => {
     const d = parsear(reasignarSchema, req.body)
     const { rows } = await pool.query(
-      `SELECT a.*, (SELECT count(*)::int FROM preguntas WHERE texto_id = a.texto_id) AS preguntas
+      `SELECT a.*, (SELECT count(*)::int FROM preguntas WHERE texto_id = a.texto_id) AS preguntas,
+              (SELECT grado FROM textos WHERE id = a.texto_id) AS grado_texto
          FROM asignaciones a WHERE a.id = $1 AND a.docente_id = $2`,
       [Number(req.params.id), req.usuario.id],
     )
@@ -326,7 +327,15 @@ export function docenteAlumnosRouter({ pool }) {
 
     const alumnoId = d.alumnoId ?? act.alumno_id
     const con = d.conCuestionario ?? act.con_cuestionario
-    if (d.alumnoId !== undefined) await alumnoDelDocente(alumnoId, req.usuario.id)
+    if (d.alumnoId !== undefined) {
+      const alumno = await alumnoDelDocente(alumnoId, req.usuario.id)
+      // El texto es de un grado: solo se puede pasar a alumnos de ese grado.
+      if (act.grado_texto !== null && Number(alumno.grado) !== act.grado_texto) {
+        throw badRequest(
+          `Ese texto es de ${act.grado_texto}.º grado y ${alumno.nombre} es de otro grado`,
+        )
+      }
+    }
     if (con && act.preguntas === 0) throw badRequest('Ese texto no tiene preguntas')
     await pool.query('UPDATE asignaciones SET alumno_id = $1, con_cuestionario = $2 WHERE id = $3', [
       alumnoId,

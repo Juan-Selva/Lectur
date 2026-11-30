@@ -49,6 +49,14 @@ export async function seedBase(pool) {
         t.grado ?? null,
         t.autor ?? null,
       ])
+      // Única excepción: si el texto de la base es igual y solo cambia la separación en párrafos
+      // (espacios y saltos de línea), se actualiza el cuerpo para reflejar los párrafos nuevos.
+      await pool.query(
+        `UPDATE textos SET cuerpo = $2
+          WHERE titulo = $1 AND autor_id IS NULL AND cuerpo <> $2
+            AND regexp_replace(cuerpo, '\\s+', ' ', 'g') = regexp_replace($2, '\\s+', ' ', 'g')`,
+        [t.titulo, t.cuerpo],
+      )
       // Preguntas: las que ya estaban solo actualizan su habilidad (el tipo no se toca, así no cambian
       // resultados anteriores); las que faltan se agregan al final.
       const { id: textoId } = (

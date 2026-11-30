@@ -86,7 +86,7 @@ Cada pregunta mide una habilidad: dato explícito, inferencia, estructura, idea 
 
 ## Grados
 
-Cada texto tiene un `grado` (1, 2 o 3; sin valor = sirve para todos los grados), que se carga en la migración 007. Los textos precargados reciben su grado en `src/seed-data.js` al correr `npm run seed` o `npm run seed:demo` (también en bases que ya tenían los textos). `GET /api/textos?grado=N` devuelve los de ese grado y los de todos los grados; `GET /api/docente/semaforo?grado=N` filtra alumnos por grado (se combina con `cursoId`); la práctica libre del alumno solo muestra (y solo deja abrir o completar) los textos de su grado y los pensados para todos los grados; los sugeridos salen de ahí. Las lecturas que asigna el docente no tienen esa restricción.
+Cada texto tiene un `grado` (1, 2 o 3; sin valor = sirve para todos los grados), que se carga en la migración 007. Los textos precargados reciben su grado en `src/seed-data.js` al correr `npm run seed` o `npm run seed:demo` (también en bases que ya tenían los textos). `GET /api/textos?grado=N` devuelve los de ese grado y los de todos los grados; `GET /api/docente/semaforo?grado=N` filtra alumnos por grado (se combina con `cursoId`); la práctica libre del alumno solo muestra (y solo deja abrir o completar) los textos de su grado y los pensados para todos los grados; los sugeridos salen de ahí. Las lecturas que asigna el docente también respetan el grado: un texto de un grado solo se puede asignar a alumnos de ese grado (la API responde 400 si no coincide).
 
 ## Semáforo
 
@@ -94,7 +94,7 @@ Puntaje = aciertos / total × 10. `>= 7` En nivel (verde), `>= 4` A seguir (amar
 
 ## Diccionario
 
-Primero busca en la base propia (definiciones simples para primer ciclo). La lista vive en `src/diccionario-data.js` (unas 390 palabras agrupadas por tema, con definiciones de una oración y palabras simples) y se carga con `npm run seed` / `npm run seed:demo`; si una palabra ya estaba guardada desde la RAE, la definición propia la reemplaza. Para agregar palabras basta sumar un par `[palabra, significado]` y volver a correr el seed. Cada texto precargado declara su `vocabulario` y un test verifica que todo ese vocabulario esté en el diccionario. Si no está, consulta la RAE mediante la librería no oficial `rae-api` y guarda el resultado (`fuente = externa`). Si la RAE no responde, devuelve "no encontrada". Se puede desactivar con `DICCIONARIO_EXTERNO=false`.
+Primero busca en la base propia (definiciones simples para primer ciclo). La lista vive en `src/diccionario-data.js` (más de 2000 palabras, con definiciones de una oración y palabras simples) y se carga con `npm run seed` / `npm run seed:demo`; si una palabra ya estaba guardada desde la RAE, la definición propia la reemplaza. Para agregar palabras basta sumar un par `[palabra, significado]` y volver a correr el seed. Cada texto precargado declara su `vocabulario` y un test verifica que todo ese vocabulario esté en el diccionario. Si no está, consulta la RAE mediante la librería no oficial `rae-api` y guarda el resultado (`fuente = externa`). Si la RAE no responde, devuelve "no encontrada". Se puede desactivar con `DICCIONARIO_EXTERNO=false`.
 
 ## Tests
 

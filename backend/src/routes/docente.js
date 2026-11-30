@@ -124,7 +124,7 @@ export function docenteRouter({ pool }) {
   r.post('/asignaciones', async (req, res) => {
     const d = parsear(asignarSchema, req.body)
     const t = await pool.query(
-      `SELECT id, (SELECT count(*)::int FROM preguntas WHERE texto_id = textos.id) AS preguntas
+      `SELECT id, grado, (SELECT count(*)::int FROM preguntas WHERE texto_id = textos.id) AS preguntas
          FROM textos WHERE id = $1 AND (autor_id IS NULL OR autor_id = $2)`,
       [d.textoId, req.usuario.id],
     )
@@ -142,10 +142,20 @@ export function docenteRouter({ pool }) {
     }
     if (ids.length === 0) throw badRequest('Elegí al menos un alumno o un curso con alumnos')
     const propios = await pool.query(
-      `SELECT id FROM usuarios WHERE rol = 'alumno' AND docente_id = $1 AND id = ANY($2::int[])`,
+      `SELECT id, nombre, grado FROM usuarios WHERE rol = 'alumno' AND docente_id = $1 AND id = ANY($2::int[])`,
       [req.usuario.id, ids],
     )
     if (propios.rowCount !== ids.length) throw badRequest('Algún alumno no pertenece a tu curso')
+    // Un texto de un grado solo se puede asignar a alumnos de ese grado (los textos sin grado sirven para todos).
+    const gradoTexto = t.rows[0].grado
+    if (gradoTexto !== null) {
+      const otros = propios.rows.filter((a) => Number(a.grado) !== gradoTexto)
+      if (otros.length > 0) {
+        throw badRequest(
+          `Ese texto es de ${gradoTexto}.º grado y no se puede asignar a alumnos de otro grado: ${otros.map((a) => a.nombre).join(', ')}`,
+        )
+      }
+    }
 
     for (const alumnoId of ids) {
       await pool.query(
