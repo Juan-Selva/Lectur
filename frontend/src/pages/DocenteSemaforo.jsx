@@ -126,6 +126,7 @@ export default function DocenteSemaforo() {
     api
       .semaforo(cursoId)
       .then((r) => {
+        setError('')
         setAlumnos(r.alumnos)
         setReforzarCurso(r.resumen?.reforzar ?? null)
       })

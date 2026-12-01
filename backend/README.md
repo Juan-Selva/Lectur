@@ -6,7 +6,7 @@ API en Node 22 + Express 5 + PostgreSQL. Roles `docente` y `alumno`, textos con 
 
 ```bash
 docker compose up --build -d
-docker compose exec api node src/seed.js --demo   # textos, definiciones y usuarios de prueba
+docker compose exec api node src/seed.js --demo   # textos, definiciones y datos de la demo
 ```
 
 API en http://localhost:3000/api/health
@@ -19,17 +19,13 @@ Necesitás un PostgreSQL local y un `.env` (copiá `.env.example`).
 
 ```bash
 npm install
-npm run seed:demo   # aplica migraciones y carga datos de prueba
-npm run seed:progreso   # demo: Mateo con 12 días de racha y progreso; Lucas en amarillo; Renata, Joaquín y Camila (3.° B)
+npm run seed:demo   # aplica migraciones y carga los datos de la demo (1.° A con 28 alumnos y 3.° C con 32)
 npm run dev
 ```
 
 ## Usuarios de prueba (solo desarrollo)
 
-Contraseña de todos: `lectur1234`
-
-- Docente: `docente@lectur.test`
-- Alumnos: `mateo@lectur.test`, `sofia@lectur.test`, `lucas@lectur.test`
+Contraseña de todos: `lectur1234`. Los datos de la demo (`src/seed-demo.js`) incluyen a la docente `docente@lectur.test` y 60 alumnos con email de la familia (`familia.<apellido>.<curso><número>@lectur.test`). Credenciales de alumnos para mostrar: `familia.benitez.1a01@lectur.test`, `familia.herrera.1a02@lectur.test` (1.° A), `familia.gimenez.3c01@lectur.test` y `familia.sosa.3c02@lectur.test` (3.° C). Las fechas se calculan desde el día en que se corre `npm run seed:demo`; se puede repetir y reemplaza los alumnos anteriores de la docente.
 
 ## Endpoints
 

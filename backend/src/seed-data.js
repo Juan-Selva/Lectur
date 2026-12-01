@@ -202,7 +202,7 @@ export const textos = [
   },
   {
     titulo: 'El 25 de mayo de 1810',
-    grado: 3,
+    grado: 2,
     vocabulario: ['cabildo', 'gobierno', 'junta', 'patria'],
     nivel: 'intermedio',
     categoria: 'historia',
@@ -281,7 +281,7 @@ export const textos = [
   },
   {
     titulo: 'El viaje del agua',
-    grado: 3,
+    grado: 2,
     vocabulario: ['vapor', 'nube', 'ciclo', 'río', 'mar', 'lluvia'],
     nivel: 'intermedio',
     categoria: 'ciencia',

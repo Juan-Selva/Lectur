@@ -11,7 +11,8 @@ process.env.JWT_SECRET = 'test-secret'
 const { createPool } = await import('../src/db.js')
 const { migrate } = await import('../src/migrate.js')
 const { createApp } = await import('../src/app.js')
-const { seedBase, seedDemo } = await import('../src/seed.js')
+const { seedBase } = await import('../src/seed.js')
+const { seedDemo } = await import('./fixture-demo.mjs')
 const { estadoPorPuntaje, calcularResultado } = await import('../src/lib/semaforo.js')
 const { normalizar, adaptarParaPrimaria, lematizar, buscarSugerencias } =
   await import('../src/lib/diccionario.js')
@@ -2316,83 +2317,76 @@ test('seed: renombra un texto ya cargado en vez de duplicarlo', async () => {
   )
 })
 
-test('demo: el progreso de un alumno en 3.º (12 días de racha, de rojo a verde, con estrellas)', async () => {
-  const { seedProgresoMateo } = await import('../src/seed-progreso.js')
-  const { estrellasDe } = await import('../../frontend/src/lib/logros.js')
-  const docente = await login('docente@lectur.test')
-  await api('POST', '/api/docente/alumnos', {
-    token: docente,
-    body: { nombre: 'Progreso Demo', email: 'progreso@lectur.test', password: 'clavecorta1', grado: 2 },
-  })
-  const resumen = await seedProgresoMateo(pool, { email: 'progreso@lectur.test' })
-  assert.equal(resumen.filter((r) => r.tipo !== 'pendiente').length, 12)
-  // se puede repetir sin duplicar nada
-  await seedProgresoMateo(pool, { email: 'progreso@lectur.test' })
+test('demo final: 1.° A (28) y 3.° C (32) con semáforo, rachas, lecturas sin hacer y palabras buscadas', async () => {
+  const { seedDemoFinal, CREDENCIALES_DEMO } = await import('../src/seed-demo.js')
+  const docente = { nombre: 'Docente Demo Final', email: 'demo.final@lectur.test' }
+  await seedDemoFinal(pool, { docente })
+  await seedDemoFinal(pool, { docente }) // se puede repetir sin duplicar nada
+  const token = await login(docente.email)
 
-  const token = (
-    await api('POST', '/api/auth/login', { body: { email: 'progreso@lectur.test', password: 'clavecorta1' } })
-  ).data.token
-  const racha = (await api('GET', '/api/alumno/racha', { token })).data
-  assert.equal(racha.actual, 12)
-  assert.ok(racha.hitos.find((h) => h.dias === 7).logrado)
+  const cursos = (await api('GET', '/api/cursos', { token })).data.cursos
+  assert.deepEqual(
+    cursos.map((c) => [c.nombre, c.grado, c.alumnos]),
+    [
+      ['1.° A', 1, 28],
+      ['3.° C', 3, 32],
+    ],
+  )
+  for (const curso of cursos) {
+    const sem = (await api('GET', `/api/docente/semaforo?cursoId=${curso.id}`, { token })).data
+    assert.equal(sem.alumnos.length, curso.alumnos)
+    const estados = new Set(sem.alumnos.map((a) => a.estado))
+    assert.deepEqual([...estados].sort(), ['amarillo', 'rojo', 'verde'])
 
-  // pasó a 3.° grado y solo ve textos de 3.º
-  const lista = (await api('GET', '/api/alumno/practica/textos', { token })).data.textos
-  assert.ok(lista.every((t) => t.grado === 3 || t.grado === null))
+    // palabras buscadas por el curso
+    const palabras = (await api('GET', `/api/docente/palabras?cursoId=${curso.id}`, { token })).data.palabras
+    assert.ok(palabras.length >= 10, `${curso.nombre}: palabras buscadas`)
+    assert.ok(palabras[0].veces > palabras.at(-1).veces)
+  }
 
-  // los resultados mejoran: arranca en rojo y termina en verde con todas las respuestas correctas
+  // Todos tienen al menos 3 lecturas completadas, con resultados distintos entre sí
   const { rows } = await pool.query(
-    `SELECT r.puntaje::float AS puntaje, r.correctas, r.total
-       FROM resultados r JOIN asignaciones a ON a.id = r.asignacion_id
-       JOIN usuarios u ON u.id = a.alumno_id
-      WHERE u.email = 'progreso@lectur.test' ORDER BY a.completada_en`,
+    `SELECT u.email,
+            (SELECT count(*)::int FROM asignaciones a WHERE a.alumno_id = u.id AND a.estado = 'completada') AS completadas,
+            (SELECT count(DISTINCT r.puntaje)::int FROM resultados r JOIN asignaciones a ON a.id = r.asignacion_id WHERE a.alumno_id = u.id) AS distintos
+       FROM usuarios u WHERE u.docente_id = (SELECT id FROM usuarios WHERE email = $1) AND u.rol = 'alumno'`,
+    [docente.email],
   )
-  assert.equal(rows.length, 8)
-  assert.ok(rows[0].puntaje < 4 && rows[1].puntaje < 4)
-  assert.ok(rows.at(-1).puntaje === 10 && rows.at(-2).puntaje >= 7)
-  for (let i = 1; i < rows.length; i++) assert.ok(rows[i].puntaje >= rows[i - 1].puntaje, `puntaje ${i}`)
-  assert.equal(estrellasDe(rows.at(-1)), 3)
-  assert.equal(estrellasDe(rows[0]), 1)
+  assert.equal(rows.length, 60)
+  assert.ok(rows.every((r) => r.completadas >= 3 && r.distintos >= 2))
+  // los emails son de la familia: no llevan el nombre del alumno
+  assert.ok(rows.every((r) => /^familia\.[a-z]+\.(1a|3c)\d{2}@lectur\.test$/.test(r.email)))
 
-  // y le queda 1 lectura pendiente, "El loro pelado", que ve en sus actividades
-  const pend = (await api('GET', '/api/alumno/actividades', { token })).data.actividades.filter(
-    (a) => a.estado === 'pendiente',
-  )
-  assert.equal(pend.length, 1)
-  assert.equal(pend[0].titulo, 'El loro pelado')
-})
+  // Credenciales de alumnos: entran, ya aceptaron los términos y tienen una lectura sin hacer
+  for (const c of CREDENCIALES_DEMO) {
+    const t = await login(c.email)
+    const me = (await api('GET', '/api/auth/me', { token: t })).data
+    assert.equal(me.usuario?.terminosAceptados ?? me.terminosAceptados, true)
+    const pend = (await api('GET', '/api/alumno/actividades', { token: t })).data.actividades.filter(
+      (a) => a.estado === 'pendiente',
+    )
+    assert.equal(pend.length, 1, c.email)
+  }
 
-test('demo: Lucas en amarillo y tres alumnos nuevos de 3.º (uno en verde, dos con alertas)', async () => {
-  const { seedAlumnosTercero } = await import('../src/seed-progreso.js')
-  const docente = await login('docente@lectur.test')
-  await seedAlumnosTercero(pool)
-  await seedAlumnosTercero(pool) // se puede repetir sin duplicar nada
-
-  const alumnos = (await api('GET', '/api/docente/semaforo?grado=3', { token: docente })).data.alumnos
-  const estado = (nombre) => alumnos.find((a) => a.nombre === nombre)?.estado
-  assert.equal(estado('Lucas Díaz'), 'amarillo')
-  assert.equal(estado('Renata Ortiz'), 'verde')
-  assert.equal(estado('Joaquín Romero'), 'rojo')
-  assert.equal(estado('Camila Torres'), 'rojo')
-  assert.equal(alumnos.filter((a) => a.nombre === 'Renata Ortiz').length, 1)
-
-  const alertas = (await api('GET', '/api/docente/alertas', { token: docente })).data.alertas
-  const tipos = (nombre) => alertas.filter((a) => a.alumno === nombre).map((a) => a.tipo)
-  assert.ok(tipos('Joaquín Romero').includes('rojos_seguidos'))
-  assert.ok(tipos('Camila Torres').includes('caida_puntaje'))
-  assert.ok(tipos('Camila Torres').includes('sin_leer'))
-  assert.deepEqual(tipos('Renata Ortiz'), [])
-  assert.deepEqual(tipos('Lucas Díaz'), [])
-
-  // todos los alumnos de 3.° B tienen como única lectura pendiente "El loro pelado"
-  const { rows } = await pool.query(
-    `SELECT u.nombre, count(*)::int AS n, min(t.titulo) AS titulo
-       FROM asignaciones a JOIN usuarios u ON u.id = a.alumno_id JOIN textos t ON t.id = a.texto_id
-      WHERE a.estado = 'pendiente' AND u.nombre IN ('Lucas Díaz', 'Renata Ortiz', 'Joaquín Romero', 'Camila Torres')
-      GROUP BY u.nombre`,
-  )
-  assert.equal(rows.length, 4)
-  assert.ok(rows.every((r) => r.n === 1 && r.titulo === 'El loro pelado'))
+  // Rachas largas, cortas y perdidas en cada curso
+  for (const curso of cursos) {
+    const alumnos = (await api('GET', `/api/cursos/${curso.id}/alumnos`, { token })).data.alumnos
+    const rachas = []
+    for (const a of alumnos)
+      rachas.push((await api('GET', `/api/docente/alumnos/${a.id}/racha`, { token })).data.actual)
+    assert.ok(
+      rachas.some((n) => n >= 10),
+      `${curso.nombre}: racha larga`,
+    )
+    assert.ok(
+      rachas.some((n) => n >= 1 && n <= 4),
+      `${curso.nombre}: racha corta`,
+    )
+    assert.ok(
+      rachas.some((n) => n === 0),
+      `${curso.nombre}: racha perdida`,
+    )
+  }
 })
 
 test('textos: el docente ve un texto precargado con sus preguntas y lo duplica para editarlo', async () => {

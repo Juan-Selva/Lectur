@@ -1,0 +1,20 @@
+# Blueprint de Render para la API de Lectur (servicio web gratuito con el Dockerfile del backend).
+# La base de datos está en Neon y el frontend en Vercel: ver "Deploy" en el README.
+services:
+  - type: web
+    name: lectur-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL # cadena de conexión de Neon (con ?sslmode=require)
+        sync: false
+      - key: CORS_ORIGIN # URL del frontend en Vercel, sin barra final
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DICCIONARIO_EXTERNO
+        value: 'true'

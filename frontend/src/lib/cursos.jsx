@@ -8,6 +8,9 @@ const CLAVE = 'lectur.curso'
 export function CursosProvider({ children }) {
   const [cursos, setCursos] = useState([])
   const [cursoId, setCursoIdState] = useState(() => localStorage.getItem(CLAVE) ?? '')
+  // Hasta que no llega la lista no se muestra nada: el curso guardado puede ya no existir (por ejemplo, si se
+  // volvieron a cargar los datos) y las pantallas pedirían un curso inexistente.
+  const [cargados, setCargados] = useState(false)
 
   const recargar = useCallback(
     () =>
@@ -20,7 +23,8 @@ export function CursosProvider({ children }) {
             actual && !r.cursos.some((c) => String(c.id) === actual) ? '' : actual,
           )
         })
-        .catch(() => {}),
+        .catch(() => {})
+        .finally(() => setCargados(true)),
     [],
   )
   useEffect(() => {
@@ -37,7 +41,7 @@ export function CursosProvider({ children }) {
     () => ({ cursos, cursoId, setCursoId, recargar }),
     [cursos, cursoId, setCursoId, recargar],
   )
-  return <CursosContext.Provider value={valor}>{children}</CursosContext.Provider>
+  return <CursosContext.Provider value={valor}>{cargados ? children : null}</CursosContext.Provider>
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
