@@ -25,6 +25,7 @@ services:
       DATABASE_URL: postgres://lectur:lectur@db:5432/lectur
       JWT_SECRET: cambiar-en-produccion
       CORS_ORIGIN: http://localhost:5173
+      SEED_ON_START: 'true'
     ports:
       - '3000:3000'
 
