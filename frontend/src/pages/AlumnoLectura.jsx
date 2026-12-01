@@ -33,7 +33,7 @@ function Pasos({ fase, conCuestionario }) {
   const actual = pasos.findIndex((p) => p.id === fase)
   return (
     <ol
-      className="flex items-center justify-center gap-1 sm:gap-2"
+      className="flex flex-wrap items-center justify-center gap-1 sm:gap-2"
       aria-label="Pasos de la lectura"
     >
       {pasos.map((p, i) => (
@@ -41,12 +41,12 @@ function Pasos({ fase, conCuestionario }) {
           {i > 0 && (
             <span
               aria-hidden="true"
-              className={`h-1 w-6 rounded-full sm:w-12 ${i <= actual ? 'bg-brand' : 'bg-slate-200'}`}
+              className={`h-1 w-2 rounded-full sm:w-12 ${i <= actual ? 'bg-brand' : 'bg-slate-200'}`}
             />
           )}
           <span
             aria-current={i === actual ? 'step' : undefined}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-extrabold ${
+            className={`flex items-center gap-1.5 rounded-full px-1.5 py-1.5 text-sm font-extrabold sm:px-3 ${
               i === actual
                 ? 'bg-brand text-white shadow-[0_3px_0_rgb(5_98_170/0.4)]'
                 : i < actual
@@ -284,8 +284,8 @@ export default function AlumnoLectura({ practica = false }) {
               className={`animate-aparecer transition-colors ${respondida ? 'border-emerald-200' : ''}`}
               style={{ animationDelay: `${i * 0.08}s` }}
             >
-              <fieldset>
-                <legend className="lectura mb-4 flex items-start gap-3 font-bold">
+              <fieldset className="min-w-0">
+                <legend className="lectura mb-4 flex max-w-full items-start gap-3 font-bold">
                   <span
                     aria-hidden="true"
                     className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full text-base font-extrabold text-white transition-colors ${
@@ -294,7 +294,7 @@ export default function AlumnoLectura({ practica = false }) {
                   >
                     {respondida ? '✓' : i + 1}
                   </span>
-                  <span>
+                  <span className="wrap-anywhere">
                     <span className="sr-only">{i + 1}. </span>
                     <Enunciado texto={p.enunciado} />
                   </span>
@@ -335,7 +335,7 @@ export default function AlumnoLectura({ practica = false }) {
                           >
                             {elegida ? '✓' : LETRAS[k]}
                           </span>
-                          {o}
+                          <span className="wrap-anywhere">{o}</span>
                         </label>
                       )
                     })}

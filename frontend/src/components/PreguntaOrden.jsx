@@ -5,7 +5,7 @@ import { mover, ordenInicial } from '../lib/preguntas.js'
 export default function PreguntaOrden({ opciones, valor, onCambiar }) {
   const actual = valor ?? ordenInicial(opciones.length)
   const boton =
-    'flex size-9 items-center justify-center rounded-xl border-2 border-slate-200 bg-white font-extrabold text-brand hover:bg-brand-soft disabled:opacity-30 disabled:hover:bg-white'
+    'flex size-9 shrink-0 items-center justify-center rounded-xl border-2 border-slate-200 bg-white font-extrabold text-brand hover:bg-brand-soft disabled:opacity-30 disabled:hover:bg-white'
   return (
     <div className="space-y-2.5">
       <ol className="grid gap-2.5">
@@ -20,7 +20,7 @@ export default function PreguntaOrden({ opciones, valor, onCambiar }) {
             >
               {pos + 1}
             </span>
-            <span className="flex-1">{opciones[k]}</span>
+            <span className="flex-1 wrap-anywhere">{opciones[k]}</span>
             <button
               type="button"
               className={boton}
